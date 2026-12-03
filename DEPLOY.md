@@ -1,5 +1,18 @@
 # 部署指南（第八阶段）
 
+## ✅ 当前线上地址
+
+**https://particle-flower-xiaosheng.netlify.app**
+
+已实测：首页 200 / 标题正常、`/wasm/*.wasm` 返回 `application/wasm`、模型 7,819,105 字节、
+https 下摄像头可授权并识别（骨架正常，无控制台报错）。
+
+> 更新线上内容：`npm.cmd run build` → 打开 <https://app.netlify.com/drop> →
+> 把 `dist` 文件夹或 `particle-flower-dist.zip` 拖进去。**认领/管理必须在你投包的那个浏览器里操作**
+> （Netlify 用 Cookie 绑定，换浏览器会提示 “This browser can't claim this project”）。
+
+---
+
 这个项目是纯静态站点（Vite 打包成 `dist/`），可以放在任何静态托管上。下面两条路径任选：
 
 - **A. Netlify Drop 拖拽部署**：30 秒拿到公开网址，不需要 GitHub；
