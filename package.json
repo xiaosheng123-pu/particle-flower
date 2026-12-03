@@ -1,0 +1,21 @@
+{
+  "name": "particle-flower",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "description": "Webcam hand-gesture controlled 3D particle flower built with Three.js + MediaPipe Hands",
+  "scripts": {
+    "predev": "node scripts/copy-wasm.mjs",
+    "dev": "vite --host",
+    "prebuild": "node scripts/copy-wasm.mjs",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3",
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <meta
+      name="description"
+      content="PARTICLE FLOWER — 由 Three.js 驱动的 3D 粒子花，支持摄像头手势实时控制。"
+    />
+    <title>PARTICLE FLOWER</title>
+  </head>
+
+  <body>
+    <!-- WebGL 画布挂载点 -->
+    <div id="app" aria-hidden="true"></div>
+
+    <!-- 顶部 HUD -->
+    <header class="hud hud--top">
+      <div class="brand">
+        <span class="brand__line"></span>
+        <div class="brand__text">
+          <h1 class="brand__title">PARTICLE FLOWER</h1>
+          <p class="brand__sub">GESTURE-DRIVEN 3D PARTICLE ART</p>
+        </div>
+      </div>
+
+      <div class="status" id="camera-status" data-state="off">
+        <span class="status__dot"></span>
+        <span class="status__name">CAMERA</span>
+        <span class="status__label" id="camera-state-text">OFF</span>
+      </div>
+    </header>
+
+    <!-- 摄像头预览 + 手部骨架 -->
+    <aside class="cam-panel" id="cam-panel" hidden>
+      <div class="cam-panel__media">
+        <video id="cam-video" playsinline muted autoplay></video>
+        <canvas id="cam-canvas" width="320" height="240"></canvas>
+        <span class="cam-panel__badge" id="cam-badge">NO HAND</span>
+      </div>
+      <p class="cam-panel__note" id="cam-note">画面仅在本机浏览器处理，不上传</p>
+    </aside>
+
+    <!-- 底部控制坞：形态 + 工具 -->
+    <div class="dock">
+      <nav class="shape-bar" id="shape-bar" aria-label="粒子形态">
+        <button class="chip is-active" type="button" data-shape="flower">花朵</button>
+        <button class="chip" type="button" data-shape="heart">爱心</button>
+        <button class="chip" type="button" data-shape="planet">星球</button>
+        <button class="chip" type="button" data-shape="galaxy">银河</button>
+        <button class="chip" type="button" data-shape="sphere">球体</button>
+        <button class="chip" type="button" data-shape="fireworks">烟花</button>
+      </nav>
+
+      <div class="toolbar" id="toolbar">
+        <button class="tool" id="btn-cam" type="button" aria-pressed="false">
+          <span class="tool__icon">◎</span><span class="tool__text">开启摄像头</span>
+        </button>
+
+        <span class="tool__sep"></span>
+
+        <div class="seg" id="seg-count" role="group" aria-label="粒子数量">
+          <button type="button" data-count="10000">10K</button>
+          <button type="button" data-count="30000" class="is-active">30K</button>
+          <button type="button" data-count="50000">50K</button>
+        </div>
+
+        <span class="tool__sep"></span>
+
+        <div class="swatches" id="swatches" role="group" aria-label="粒子配色">
+          <button class="swatch is-active" type="button" data-palette="rose"
+            style="--c1: #ff9ec9; --c2: #8f4bff" aria-label="玫瑰粉紫"></button>
+          <button class="swatch" type="button" data-palette="aurora"
+            style="--c1: #7cf0ff; --c2: #8f7dff" aria-label="极光青紫"></button>
+          <button class="swatch" type="button" data-palette="gold"
+            style="--c1: #ffe08a; --c2: #ff7a45" aria-label="鎏金"></button>
+          <button class="swatch" type="button" data-palette="ice"
+            style="--c1: #e6f6ff; --c2: #7fa8ff" aria-label="冰晶"></button>
+        </div>
+
+        <span class="tool__sep"></span>
+
+        <button class="tool" id="btn-music" type="button" aria-pressed="false">
+          <span class="tool__icon">♪</span><span class="tool__text">音乐</span>
+        </button>
+        <button class="tool" id="btn-fullscreen" type="button" aria-pressed="false">
+          <span class="tool__icon">⛶</span><span class="tool__text">全屏</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 底部 HUD -->
+    <footer class="hud hud--bottom">
+      <div class="stats">
+        <div class="stat">
+          <span class="stat__key">PARTICLES</span>
+          <span class="stat__val" id="stat-count">30,000</span>
+        </div>
+        <span class="stats__sep"></span>
+        <div class="stat">
+          <span class="stat__key">FPS</span>
+          <span class="stat__val" id="stat-fps">--</span>
+        </div>
+        <span class="stats__sep"></span>
+        <div class="stat stat--form">
+          <span class="stat__key">FORM</span>
+          <span class="stat__val" id="stat-mode">FLOWER</span>
+        </div>
+        <span class="stats__sep stat--form"></span>
+        <div class="stat">
+          <span class="stat__key">SPREAD</span>
+          <span class="stat__val" id="stat-spread">0.00</span>
+        </div>
+        <span class="stats__sep"></span>
+        <div class="stat">
+          <span class="stat__key">HANDS</span>
+          <span class="stat__val" id="stat-hands">0</span>
+        </div>
+        <span class="stats__sep"></span>
+        <div class="stat">
+          <span class="stat__key">GESTURE</span>
+          <span class="stat__val" id="stat-gesture">NONE</span>
+        </div>
+        <span class="stats__sep stat--form"></span>
+        <div class="stat stat--form">
+          <span class="stat__key">QUALITY</span>
+          <span class="stat__val" id="stat-quality">高</span>
+        </div>
+      </div>
+
+      <div class="hint">STAGE 07 · 手势 / 形态 / 配色 / 自动适配画质</div>
+    </footer>
+
+    <!-- 竖屏边缘暗角，让画面更像展览现场 -->
+    <div class="vignette"></div>
+
+    <!-- 首帧前加载层 -->
+    <div class="loader" id="loader">
+      <div class="loader__inner">
+        <span class="loader__label">GROWING PARTICLES</span>
+        <span class="loader__bar"><i></i></span>
+      </div>
+    </div>
+
+    <noscript>
+      <p style="color: #fff; font-family: sans-serif; padding: 2rem">
+        本项目需要启用 JavaScript 才能运行。
+      </p>
+    </noscript>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
