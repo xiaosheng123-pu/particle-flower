@@ -81,6 +81,10 @@
 
         <span class="tool__sep"></span>
 
+        <button class="tool" id="btn-photos" type="button" aria-pressed="false"
+          title="张开手掌随机弹一张照片（public/photos/）">
+          <span class="tool__icon">◫</span><span class="tool__text">照片</span>
+        </button>
         <button class="tool" id="btn-music" type="button" aria-pressed="false">
           <span class="tool__icon">♪</span><span class="tool__text">音乐</span>
         </button>
@@ -131,6 +135,15 @@
 
       <div class="hint">STAGE 07 · 手势 / 形态 / 配色 / 自动适配画质</div>
     </footer>
+
+    <!-- 随机照片层（手势张开时弹出） -->
+    <div class="photo-layer" id="photo-layer" hidden>
+      <figure class="photo-card" role="dialog" aria-modal="true" aria-label="随机照片">
+        <img id="photo-img" alt="随机照片" />
+        <button class="photo-close" id="photo-close" type="button" aria-label="关闭照片">×</button>
+      </figure>
+      <p class="photo-hint">点击背景或按 ESC 关闭</p>
+    </div>
 
     <!-- 竖屏边缘暗角，让画面更像展览现场 -->
     <div class="vignette"></div>

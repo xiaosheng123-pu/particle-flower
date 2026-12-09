@@ -14,6 +14,7 @@ import { HandTracker } from './handTracking.js';
 import { GestureEngine } from './gestures.js';
 import { SHAPE_MAP } from './shapes.js';
 import { AmbientPad } from './audio.js';
+import { PhotoStage } from './photos.js';
 import { detectTier, PerfGuard, PRESETS } from './performance.js';
 
 /* ------------------------------ DOM ------------------------------ */
@@ -194,11 +195,27 @@ const btnCamText = btnCam ? btnCam.querySelector('.tool__text') : null;
 const gestures = new GestureEngine();
 let gestureActive = false;
 
+/**
+ * 提示条：放进一个纵向堆叠的容器里，多条提示不会互相压住。
+ * 最多同时显示 3 条，超出时移除最旧的。
+ */
+const toastStack = (() => {
+  const el = document.createElement('div');
+  el.className = 'toast-stack';
+  document.body.appendChild(el);
+  return el;
+})();
+
 function toast(message, ms = 6000) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = message;
-  document.body.appendChild(el);
+  toastStack.appendChild(el);
+
+  while (toastStack.children.length > 3) {
+    toastStack.firstElementChild?.remove();
+  }
+
   requestAnimationFrame(() => el.classList.add('is-in'));
   window.setTimeout(() => {
     el.classList.remove('is-in');
@@ -294,6 +311,47 @@ swatchButtons.forEach((btn) => {
     flower.setPalette(btn.dataset.palette);
     swatchButtons.forEach((b) => b.classList.toggle('is-active', b === btn));
   });
+});
+
+/* ------------------------- 照片彩蛋（手势张开） ------------------------- */
+
+const photoStage = new PhotoStage({
+  layer: document.getElementById('photo-layer'),
+  img: document.getElementById('photo-img'),
+  closeBtn: document.getElementById('photo-close'),
+  onNotice: (msg) => toast(msg, 6000),
+});
+
+// 启动时读一次清单，按钮上能直接知道有多少张
+photoStage.load().then((n) => {
+  if (n === 0) console.info('[photos] public/photos/ 里还没有图片');
+});
+
+const btnPhotos = document.getElementById('btn-photos');
+
+if (btnPhotos) {
+  btnPhotos.addEventListener('click', async () => {
+    const on = photoStage.setEnabled(!photoStage.enabled);
+    btnPhotos.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const text = btnPhotos.querySelector('.tool__text');
+    if (text) text.textContent = on ? '照片开' : '照片';
+
+    if (!on) return;
+    if (!photoStage.ready) await photoStage.load();
+    if (photoStage.count === 0) {
+      toast('照片功能已开启，但 public/photos/ 里还没有图片', 6000);
+    } else {
+      toast(`照片彩蛋已开启：张开手掌随机弹一张（共 ${photoStage.count} 张，按 P 可手动预览）`, 4500);
+    }
+  });
+}
+
+// 没有摄像头时也能预览：按 P 弹一张
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'p' || e.key === 'P') {
+    if (photoStage.enabled) photoStage.showRandom();
+  }
 });
 
 // 背景音乐（默认关闭；纯 Web Audio 合成，不加载音频文件）
@@ -407,6 +465,7 @@ const maxDelta = CONFIG.render.maxDelta;
 /* ---------------------- 性能看门狗（自动降级） ---------------------- */
 
 let prevStep = 0;
+let photoArmed = true; // 手掌张开「上膛」状态：张开一次只弹一张
 
 const guard = new PerfGuard({
   onStep(step, fps) {
@@ -481,6 +540,19 @@ function tick(now) {
     // 手离开：把手势控制权交还鼠标
     gestureActive = false;
     flower.setTarget({ open: null, scale: 1, rotZ: 0, spread: 0 });
+  }
+
+  /* ---- 照片彩蛋：手掌「张开」的那一瞬间弹一张（每次张开只触发一次）---- */
+  if (photoStage.enabled) {
+    const isOpen = g.present && g.openness > CONFIG.photos.openThreshold;
+    if (isOpen && photoArmed) {
+      photoArmed = false;
+      photoStage.showRandom();
+    } else if (!isOpen && g.openness < CONFIG.photos.openThreshold - 0.15) {
+      photoArmed = true; // 手收回到一定程度后重新上膛
+    }
+  } else if (!photoArmed) {
+    photoArmed = true;
   }
 
   flower.update(dt, elapsed);
@@ -579,6 +651,7 @@ if (import.meta.hot) {
 // 调试用（第四阶段接手势时可以 console.log(window.__flower)）
 window.__flower = flower;
 window.__handTracker = tracker;
+window.__photos = photoStage;
 
 // 性能诊断：__perf.info() 打印设备档位 / 当前画质 / 帧率 / 绘制次数
 window.__perf = {
