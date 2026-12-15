@@ -173,72 +173,92 @@ function buildFireworks(count, out) {
 }
 
 /**
- * 圣诞树：分层锥形树冠（越靠下越宽）+ 树顶五角星 + 一小段树干。
- * 用「层」的锯齿让轮廓有树枝的层次，不会像一个光滑圆锥。
+ * 圣诞树：分层锥形树冠 + 螺旋彩灯 + 树顶五角星 + 地面光晕 + 树干。
+ * kinds 数组标记每颗粒子的角色，particles.js 据此上色：
+ *   0 松针   1 彩灯   2 星星   3 地面光晕   4 树干
  */
-function buildTree(count, out) {
-  const baseY = -1.35;
-  const topY = 1.05;
-  const maxR = 1.24;
-  const tierCount = 5.3; // 树冠分几层（非整数让层缝不在同一高度）
-  const starY = topY + 0.32;
+function buildTree(count, out, kinds) {
+  const baseY = -1.45;
+  const topY = 1.12;
+  const maxR = 1.32;
+  const tiers = 7;
+  const starY = topY + 0.36;
+
+  // 星形顶点（外 0.34 / 内 0.13），预先算好
+  const starVerts = [];
+  for (let k = 0; k < 10; k += 1) {
+    const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+    const r = k % 2 === 0 ? 0.34 : 0.13;
+    starVerts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+  }
 
   for (let i = 0; i < count; i += 1) {
     const roll = Math.random();
+    let x;
+    let y;
+    let z;
+    let kind = 0;
 
-    // 5% 树顶星星：实心五角星（三角扇采样），比放射线更像星星
-    if (roll < 0.05) {
-      const outer = 0.3;
-      const inner = 0.115;
-      const verts = [];
-      for (let k = 0; k < 10; k += 1) {
-        const ang = -Math.PI / 2 + (k * Math.PI) / 5;
-        const r = k % 2 === 0 ? outer : inner;
-        verts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
-      }
+    if (roll < 0.02) {
+      /* 树顶星：三角扇采样，实心五角星 */
+      kind = 2;
       const i0 = Math.floor(Math.random() * 10);
-      const v0 = verts[i0];
-      const v1 = verts[(i0 + 1) % 10];
+      const v0 = starVerts[i0];
+      const v1 = starVerts[(i0 + 1) % 10];
       let u = Math.random();
       let v = Math.random();
       if (u + v > 1) {
         u = 1 - u;
         v = 1 - v;
       }
-      out[i * 3] = u * v0[0] + v * v1[0];
-      out[i * 3 + 1] = starY + (u * v0[1] + v * v1[1]);
-      out[i * 3 + 2] = (Math.random() - 0.5) * 0.05;
-      continue;
-    }
-
-    // 4% 树干
-    if (roll < 0.09) {
+      x = u * v0[0] + v * v1[0];
+      y = starY + (u * v0[1] + v * v1[1]);
+      z = (Math.random() - 0.5) * 0.06;
+    } else if (roll < 0.07) {
+      /* 地面光晕：贴着地面的一层薄薄的金光，像倒影 */
+      kind = 3;
       const a = Math.random() * TAU;
-      const r = Math.random() * 0.13;
-      out[i * 3] = Math.cos(a) * r;
-      out[i * 3 + 1] = baseY - 0.05 - Math.random() * 0.42;
-      out[i * 3 + 2] = Math.sin(a) * r;
-      continue;
+      const rad = 0.25 + Math.pow(Math.random(), 0.55) * 1.55;
+      x = Math.cos(a) * rad;
+      z = Math.sin(a) * rad * 0.52;
+      y = baseY - 0.14 + Math.random() * 0.04;
+    } else if (roll < 0.17) {
+      /* 彩灯：沿树身螺旋缠绕，略微浮在树冠外面 */
+      kind = 1;
+      const t = Math.pow(Math.random(), 0.78);
+      y = baseY + t * (topY - baseY);
+      const tierPos = t * tiers;
+      const frac = tierPos - Math.floor(tierPos);
+      const rad = maxR * (1 - t) * (0.68 + 0.32 * (1 - frac)) * 1.06;
+      const a = t * TAU * 3.2 + (Math.random() - 0.5) * 0.95;
+      x = Math.cos(a) * rad;
+      z = Math.sin(a) * rad * 0.88;
+    } else if (roll < 0.195) {
+      /* 树干 */
+      kind = 4;
+      const a = Math.random() * TAU;
+      const rad = Math.random() * 0.12;
+      x = Math.cos(a) * rad;
+      z = Math.sin(a) * rad;
+      y = baseY - 0.02 - Math.random() * 0.4;
+    } else {
+      /* 树冠：分层蓬松的锥形，越靠下越宽 */
+      const t = Math.pow(Math.random(), 0.7);
+      const tierPos = t * tiers;
+      const frac = tierPos - Math.floor(tierPos);
+      const tierBoost = 0.66 + 0.34 * (1 - frac); // 每层下沿更宽，像一圈枝条
+      const rad = maxR * (1 - t) * tierBoost;
+      const a = Math.random() * TAU;
+      const rr = rad * (Math.random() < 0.8 ? 1 : Math.pow(Math.random(), 0.55));
+      x = Math.cos(a) * rr;
+      z = Math.sin(a) * rr * 0.86;
+      y = baseY + t * (topY - baseY) - 0.07 * (1 - t) - (rad - rr) * 0.2;
     }
 
-    // 树冠：高度上密下疏，半径随高度线性收窄，再叠加层状起伏
-    const t = Math.pow(Math.random(), 0.72); // 底部更多粒子
-    const y = baseY + t * (topY - baseY);
-    const ratio = t; // 0 底部，1 顶部
-
-    // 层：每一层底部略宽，像一圈圈树枝
-    const tierPos = ratio * tierCount;
-    const tierFrac = tierPos - Math.floor(tierPos);
-    const tierBoost = 0.72 + 0.28 * (1 - tierFrac);
-
-    const radius = maxR * (1 - ratio) * tierBoost;
-    const a = Math.random() * TAU;
-    // 85% 贴在树冠表面，其余向内填充，避免只有一层壳
-    const rr = radius * (Math.random() < 0.85 ? 1 : Math.pow(Math.random(), 0.5));
-
-    out[i * 3] = Math.cos(a) * rr;
-    out[i * 3 + 1] = y - 0.06 * (1 - ratio); // 枝条微微下垂
-    out[i * 3 + 2] = Math.sin(a) * rr * 0.86; // 略扁，正面看更像树
+    out[i * 3] = x;
+    out[i * 3 + 1] = y;
+    out[i * 3 + 2] = z;
+    if (kinds) kinds[i] = kind;
   }
 }
 
@@ -248,7 +268,7 @@ function buildTree(count, out) {
  */
 export const SHAPES = [
   { key: 'flower', label: '花朵', build: null },
-  { key: 'tree', label: '圣诞树', build: buildTree },
+  { key: 'tree', label: '圣诞树', build: buildTree, kinds: true },
   { key: 'heart', label: '爱心', build: buildHeart },
   { key: 'planet', label: '星球', build: buildPlanet },
   { key: 'galaxy', label: '银河', build: buildGalaxy },
@@ -258,12 +278,17 @@ export const SHAPES = [
 
 export const SHAPE_MAP = Object.fromEntries(SHAPES.map((s) => [s.key, s]));
 
-/** 生成某个形态的坐标数组；flower 返回 null（由调用方使用花冠顶点） */
+/**
+ * 生成某个形态的坐标数组。
+ * 返回 { positions, kinds }；kinds 只有需要单独配色的形态（如圣诞树）才有。
+ * flower 返回 null（由调用方使用花冠顶点）。
+ */
 export function buildShapeArray(key, count) {
   const def = SHAPE_MAP[key];
   if (!def || !def.build) return null;
 
-  const out = new Float32Array(count * 3);
-  def.build(count, out);
-  return out;
+  const positions = new Float32Array(count * 3);
+  const kinds = def.kinds ? new Uint8Array(count) : null;
+  def.build(count, positions, kinds);
+  return { positions, kinds };
 }

@@ -815,6 +815,49 @@ body.photo-open .toast-stack {
   display: none;
 }
 
+/* 迷你模式：右下角圆形自拍气泡，点一下展开成完整面板 */
+.cam-panel.is-mini {
+  width: 94px;
+  height: 94px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(255, 122, 184, 0.16);
+  transition: width 0.26s ease, height 0.26s ease, border-radius 0.26s ease;
+}
+
+.cam-panel.is-mini .cam-panel__media {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 50%;
+}
+
+.cam-panel.is-mini .cam-panel__badge,
+.cam-panel.is-mini .cam-panel__note {
+  display: none;
+}
+
+/* 展开提示：小箭头，只在迷你态出现 */
+.cam-panel.is-mini::after {
+  content: '⤢';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(10, 6, 12, 0.72);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 10px;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .cam-panel__media {
   position: relative;
   aspect-ratio: 4 / 3;

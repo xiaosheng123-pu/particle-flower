@@ -25,6 +25,18 @@ import { buildShapeArray } from './shapes.js';
 const TAU = Math.PI * 2;
 const WHITE = new THREE.Color(1, 1, 1);
 
+/**
+ * 圣诞树专用配色：松针墨绿 + 暖金彩灯 + 星星高光 + 地面反光。
+ * 其它形态用调色板，切到圣诞树时由 _applyShapeColors() 临时接管顶点颜色。
+ */
+const TREE_SHADES = {
+  needle: new THREE.Color('#1b6b41'),
+  light: new THREE.Color('#ffcf7c'),
+  star: new THREE.Color('#fff2c6'),
+  ground: new THREE.Color('#8a5c22'),
+  trunk: new THREE.Color('#5a3a24'),
+};
+
 /* ============================ 着色器 ============================ */
 
 const VERTEX_SHADER = /* glsl */ `
@@ -426,6 +438,10 @@ export class ParticleFlower {
     const palette = getPalette(this.paletteKey);
     const data = buildParticleData(this.count, palette, CONFIG.flower);
 
+    // 记下「调色板原色 / 原尺寸」，切回花朵等形态时要还原
+    this._baseColors = new Float32Array(data.colors);
+    this._baseSizes = new Float32Array(data.sizes);
+
     // 形态缓冲：A = 当前形态起点，B = 目标形态；uMix 0→1 完成变形
     const shapeA = new Float32Array(data.positions);
     const shapeB = new Float32Array(data.positions);
@@ -464,29 +480,95 @@ export class ParticleFlower {
     // 重建后保住当前形态：A / B 都写成目标形态，uMix 归零，
 // 否则切配色或改粒子数时画面会跳回花冠
     if (this.shapeName !== 'flower') {
-      const arr = this._shapeArray(this.shapeName);
-      if (arr) {
-        this.geometry.attributes.aShapeA.array.set(arr);
-        this.geometry.attributes.aShapeB.array.set(arr);
+      const entry = this._shapeArray(this.shapeName);
+      if (entry) {
+        this.geometry.attributes.aShapeA.array.set(entry.positions);
+        this.geometry.attributes.aShapeB.array.set(entry.positions);
         this.geometry.attributes.aShapeA.needsUpdate = true;
         this.geometry.attributes.aShapeB.needsUpdate = true;
       }
     }
+
+    this._applyShapeColors(this.shapeName);
   }
 
   /** 取某个形态的坐标数组（带缓存；flower 用花冠顶点） */
   _shapeArray(name) {
     if (name === 'flower') {
       const src = this.geometry.attributes.position.array;
-      return new Float32Array(src);
+      return { positions: new Float32Array(src), kinds: null };
     }
-    let arr = this._shapeCache.get(name);
-    if (!arr) {
-      arr = buildShapeArray(name, this.count);
-      if (!arr) return null;
-      this._shapeCache.set(name, arr);
+    let entry = this._shapeCache.get(name);
+    if (!entry) {
+      entry = buildShapeArray(name, this.count);
+      if (!entry) return null;
+      this._shapeCache.set(name, entry);
     }
-    return arr;
+    return entry;
+  }
+
+  /**
+   * 按形态改写顶点颜色 / 尺寸。
+   * 圣诞树用松针绿 + 暖金彩灯；其它形态还原调色板原色。
+   */
+  _applyShapeColors(name) {
+    if (!this.geometry || !this._baseColors) return;
+    const colorAttr = this.geometry.attributes.aColor;
+    const sizeAttr = this.geometry.attributes.aSize;
+    if (!colorAttr || !sizeAttr) return;
+
+    const colors = colorAttr.array;
+    const sizes = sizeAttr.array;
+    const entry = name === 'tree' ? this._shapeArray('tree') : null;
+    const kinds = entry ? entry.kinds : null;
+
+    if (!kinds) {
+      colors.set(this._baseColors);
+      sizes.set(this._baseSizes);
+      colorAttr.needsUpdate = true;
+      sizeAttr.needsUpdate = true;
+      return;
+    }
+
+    const seeds = this.geometry.attributes.aSeed.array;
+    const c = new THREE.Color();
+
+    for (let i = 0; i < this.count; i += 1) {
+      const s = seeds[i];
+      const k = kinds[i];
+      let gain = 1;
+      let sizeMul = 1;
+
+      if (k === 1) {
+        c.copy(TREE_SHADES.light);
+        gain = 0.95 + s * 0.55;
+        sizeMul = 1.3;
+      } else if (k === 2) {
+        c.copy(TREE_SHADES.star);
+        gain = 0.95 + s * 0.3;
+        sizeMul = 1.15;
+      } else if (k === 3) {
+        c.copy(TREE_SHADES.ground);
+        gain = 0.3 + s * 0.35;
+        sizeMul = 0.85;
+      } else if (k === 4) {
+        c.copy(TREE_SHADES.trunk);
+        gain = 0.4;
+        sizeMul = 0.8;
+      } else {
+        c.copy(TREE_SHADES.needle);
+        gain = 0.36 + s * 0.6;
+        sizeMul = 0.9 + s * 0.3;
+      }
+
+      colors[i * 3] = Math.min(1.8, c.r * gain);
+      colors[i * 3 + 1] = Math.min(1.8, c.g * gain);
+      colors[i * 3 + 2] = Math.min(1.8, c.b * gain);
+      sizes[i] = this._baseSizes[i] * sizeMul;
+    }
+
+    colorAttr.needsUpdate = true;
+    sizeAttr.needsUpdate = true;
   }
 
   _buildGlow() {
@@ -605,7 +687,7 @@ export class ParticleFlower {
       // uMix 为 0 时 A 就是当前形态
       a.set(b);
     }
-    b.set(target);
+    b.set(target.positions);
 
     attrA.needsUpdate = true;
     attrB.needsUpdate = true;
@@ -615,6 +697,7 @@ export class ParticleFlower {
     this._mixDuration = duration;
     this.shapeName = name;
     this._openWeightTarget = name === 'flower' ? 1 : 0;
+    this._applyShapeColors(name);
   }
 
   /** 切换粒子数量（重建几何，约 30ms，只在用户操作时发生） */

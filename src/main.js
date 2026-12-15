@@ -255,6 +255,8 @@ const tracker = new HandTracker({
     } else if (state === 'on') {
       if (camStateText) camStateText.textContent = 'ON';
       if (camNote) camNote.textContent = '画面仅在本机浏览器处理，不上传';
+      // 开启后默认缩成右下角圆形自拍气泡，点一下展开
+      if (camPanel) camPanel.classList.add('is-mini');
     } else if (state === 'error') {
       if (camStateText) camStateText.textContent = 'ERROR';
       if (camPanel) camPanel.hidden = true;
@@ -275,6 +277,14 @@ const tracker = new HandTracker({
     toast(message, 9000);
   },
 });
+
+// 右下角自拍气泡：点击在「圆形小窗」和「完整面板」之间切换
+if (camPanel) {
+  camPanel.title = '点击展开 / 收起摄像头预览';
+  camPanel.addEventListener('click', () => {
+    camPanel.classList.toggle('is-mini');
+  });
+}
 
 // 按设备档位设置识别帧率（低配设备少跑几次推理）
 tracker.setDetectFps(preset.detectFps);
