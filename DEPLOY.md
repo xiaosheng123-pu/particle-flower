@@ -5,11 +5,26 @@
 **https://particle-flower-xiaosheng.netlify.app**
 
 已实测：首页 200 / 标题正常、`/wasm/*.wasm` 返回 `application/wasm`、模型 7,819,105 字节、
-https 下摄像头可授权并识别（骨架正常，无控制台报错）。
+https 下摄像头可授权并识别、照片彩蛋（`/photos/manifest.json` + 张开手掌弹图）正常，无控制台报错。
 
-> 更新线上内容：`npm.cmd run build` → 打开 <https://app.netlify.com/drop> →
-> 把 `dist` 文件夹或 `particle-flower-dist.zip` 拖进去。**认领/管理必须在你投包的那个浏览器里操作**
-> （Netlify 用 Cookie 绑定，换浏览器会提示 “This browser can't claim this project”）。
+**部署方式：GitHub 自动部署（已连上）**
+
+站点已连接仓库 `xiaosheng123-pu/particle-flower`，分支 `main`：
+
+```powershell
+git add -A
+git commit -m "改了什么"
+git push
+```
+
+推送后 Netlify 自动构建（`npm run build` → `dist`，Node 20），1–2 分钟后上线，网址不变。
+
+> 网络提示：这台机器走 Clash 时，`git push` 若报 `Failed to connect` / `Connection was reset`，
+> 可临时加代理：`git -c http.proxy=http://127.0.0.1:7890 push origin main`；
+> 代理关掉时直接 `git push` 即可。两种方式视当时网络二选一。
+
+> 备选：也可以 `npm.cmd run build` 后把 `particle-flower-dist.zip` 拖到站点的 **Deploys** 页面覆盖发布
+> （拖到 `app.netlify.com/drop` 会新建站点，不是更新）。
 
 ---
 
