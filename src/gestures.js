@@ -53,6 +53,7 @@ export class GestureEngine {
       y: 0,
       rotZ: 0,
       scale: 1,
+      ok: false, // OK 手势（带滞回）
     };
 
     this._lastSeen = -1e9;
@@ -69,10 +70,11 @@ export class GestureEngine {
       rotZ: 0,
       scale: 1,
       label: 'NONE',
+      ok: false,
     };
   }
 
-  /** 从一只手里提取：掌心、张开度、朝向 */
+  /** 从一只手里提取：掌心、张开度、朝向、OK 手势 */
   handMetrics(hand) {
     const lm = hand.landmarks;
 
@@ -87,16 +89,24 @@ export class GestureEngine {
 
     let extSum = 0;
     let wSum = 0;
+    const ext = []; // 每根手指的伸直程度：0 弯曲，1 伸直
     for (const f of FINGERS) {
       const [a, b, c, d] = f.chain;
       const seg = dist(lm[a], lm[b]) + dist(lm[b], lm[c]) + dist(lm[c], lm[d]);
       const span = dist(lm[a], lm[d]);
       const ratio = seg > 1e-6 ? span / seg : 0;
-      const ext = clamp((ratio - 0.55) / 0.35, 0, 1);
-      extSum += ext * f.weight;
+      const e = clamp((ratio - 0.55) / 0.35, 0, 1);
+      ext.push(e);
+      extSum += e * f.weight;
       wSum += f.weight;
     }
     const openness = wSum > 0 ? extSum / wSum : 0;
+
+    // OK 手势：拇指尖(4) 与食指尖(8) 捏合，且中/无名/小指伸直
+    // 用「掌长」（腕 0 → 中指根 9）归一化，和手离镜头远近无关
+    const palmSize = dist(lm[0], lm[9]) || 1e-6;
+    const pinch = dist(lm[4], lm[8]) / palmSize;
+    const othersExtended = (ext[2] + ext[3] + ext[4]) / 3;
 
     // 镜像：预览窗是镜像的，控制方向也要跟着镜像，否则左右相反
     const mx = 1 - px;
@@ -107,7 +117,14 @@ export class GestureEngine {
     const dy = lm[9].y - lm[0].y;
     const angle = Math.atan2(dx, -dy);
 
-    return { palm: { x: mx, y: my }, openness, angle, score: hand.score ?? 0 };
+    return {
+      palm: { x: mx, y: my },
+      openness,
+      angle,
+      pinch,
+      othersExtended,
+      score: hand.score ?? 0,
+    };
   }
 
   /**
@@ -131,6 +148,7 @@ export class GestureEngine {
       s.x = damp(s.x, 0, dt, cfg.posSmooth);
       s.y = damp(s.y, 0, dt, cfg.posSmooth);
       s.openness = damp(s.openness, 0, dt, cfg.shapeSmooth);
+      s.ok = false;
 
       const busy =
         releasing ||
@@ -191,6 +209,12 @@ export class GestureEngine {
     const openTarget = clamp(-0.3 + o * 1.15, -0.3, 0.85);
     s.open = s.open === null ? openTarget : damp(s.open, openTarget, dt, cfg.shapeSmooth);
 
+    /* ---- OK 手势判定（滞回：捏合进入，松开退出，避免抖动）---- */
+    const pinchOn = main.pinch < (cfg.okPinchOn ?? 0.34);
+    const pinchOff = main.pinch > (cfg.okPinchOff ?? 0.48);
+    const fingersUp = main.othersExtended > (cfg.okExtend ?? 0.5);
+    s.ok = s.ok ? !pinchOff && main.othersExtended > 0.3 : pinchOn && fingersUp;
+
     s.present = true;
     return this._output();
   }
@@ -207,6 +231,7 @@ export class GestureEngine {
     o.y = s.y;
     o.rotZ = s.rotZ;
     o.scale = s.scale;
+    o.ok = s.ok;
     o.label = this.label();
     return o;
   }
@@ -214,6 +239,7 @@ export class GestureEngine {
   label() {
     const s = this.state;
     if (!s.present) return 'NONE';
+    if (s.ok) return 'OK';
     const o = s.openness;
     const two = this._twoHands;
     if (o < 0.22) return two ? 'FIST x2' : 'FIST';

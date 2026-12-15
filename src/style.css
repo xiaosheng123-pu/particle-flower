@@ -356,9 +356,11 @@ body.is-dragging #app canvas {
   transform: translateY(0);
 }
 
-/* 照片打开时，提示条下移到底部，避免压住照片 */
+/* 照片打开时，提示条移到底部，避免压住相框 */
 body.photo-open .toast-stack {
-  bottom: calc(var(--pad) + 14px);
+  bottom: auto;
+  top: calc(var(--pad) + 6px);
+  flex-direction: column-reverse;
 }
 
 /* ------------------------------ 动画 ------------------------------ */
@@ -475,11 +477,13 @@ body.photo-open .toast-stack {
   z-index: 7;
   display: grid;
   place-items: center;
-  background: rgba(4, 2, 6, 0.62);
-  backdrop-filter: blur(7px);
+  /* 不做模糊：只压暗 + 边缘渐暗，保留粒子花的动态，画面是清晰的 */
+  background:
+    radial-gradient(circle at 50% 46%, rgba(10, 6, 18, 0.16), rgba(3, 2, 6, 0.84) 74%),
+    rgba(4, 2, 8, 0.32);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.35s ease;
 }
 
 .photo-layer[hidden] {
@@ -491,29 +495,145 @@ body.photo-open .toast-stack {
   pointer-events: auto;
 }
 
-.photo-card {
-  position: relative;
-  margin: 0;
-  padding: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 16px;
-  background: rgba(16, 10, 18, 0.92);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 122, 184, 0.12);
-  transform: scale(0.94) rotate(var(--tilt, 0deg));
-  transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1);
+/* 星星背景 */
+.photo-stars {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.photo-layer.is-open .photo-card {
+.photo-star {
+  position: absolute;
+  width: var(--s, 2px);
+  height: var(--s, 2px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255, 246, 214, 0.9);
+  opacity: 0.5;
+  animation: starTwinkle var(--dur, 3s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+}
+
+@keyframes starTwinkle {
+  0%,
+  100% {
+    opacity: 0.12;
+    transform: scale(0.7);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.12);
+  }
+}
+
+/* 舞台：相框居中，照片气泡环绕 */
+.photo-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-bubbles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.photo-bubble {
+  position: absolute;
+  width: var(--size, 64px);
+  height: var(--size, 64px);
+  margin: calc(var(--size, 64px) / -2) 0 0 calc(var(--size, 64px) / -2);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 226, 168, 0.72);
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 0 18px rgba(255, 206, 128, 0.34), 0 8px 22px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transform: scale(0.6);
+  animation:
+    bubbleIn 0.5s cubic-bezier(0.2, 0.9, 0.25, 1) forwards,
+    bubbleFloat var(--dur, 6s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s), calc(var(--delay, 0s) + 0.5s);
+}
+
+@keyframes bubbleIn {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bubbleFloat {
+  0%,
+  100% {
+    translate: 0 -5px;
+  }
+  50% {
+    translate: 0 7px;
+  }
+}
+
+/* 金色相框 */
+.photo-frame {
+  position: relative;
+  margin: 0;
+  padding: 13px;
+  border-radius: 9px;
+  background: linear-gradient(
+    150deg,
+    #fff3cf 0%,
+    #e0b062 24%,
+    #9c6f2c 46%,
+    #f3d896 64%,
+    #a97c33 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(255, 236, 190, 0.55) inset,
+    0 0 0 3px rgba(62, 36, 12, 0.5),
+    0 0 46px rgba(255, 196, 112, 0.26),
+    0 30px 80px rgba(0, 0, 0, 0.7);
+  transform: scale(0.94) rotate(var(--tilt, 0deg));
+  transition: transform 0.42s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.photo-layer.is-open .photo-frame {
   transform: scale(1) rotate(var(--tilt, 0deg));
 }
 
-.photo-card img {
+.photo-frame::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(70, 40, 12, 0.42);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.photo-frame img {
   display: block;
-  max-width: min(76vw, 860px);
-  max-height: 68vh;
-  border-radius: 9px;
+  max-width: min(62vw, 760px);
+  max-height: 58vh;
+  border-radius: 3px;
   object-fit: contain;
-  background: #000;
+  background: #0b0710;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.photo-frame__bow {
+  position: absolute;
+  top: -19px;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 26px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+  z-index: 3;
+  pointer-events: none;
 }
 
 .photo-close {
@@ -530,6 +650,7 @@ body.photo-open .toast-stack {
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
+  z-index: 4;
   transition: background 0.2s ease, color 0.2s ease;
 }
 
@@ -540,12 +661,12 @@ body.photo-open .toast-stack {
 
 .photo-hint {
   position: absolute;
-  bottom: 5vh;
+  bottom: 4vh;
   margin: 0;
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.22em;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.38);
 }
 
 /* 工具条 */

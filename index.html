@@ -46,6 +46,7 @@
     <div class="dock">
       <nav class="shape-bar" id="shape-bar" aria-label="粒子形态">
         <button class="chip is-active" type="button" data-shape="flower">花朵</button>
+        <button class="chip" type="button" data-shape="tree">圣诞树</button>
         <button class="chip" type="button" data-shape="heart">爱心</button>
         <button class="chip" type="button" data-shape="planet">星球</button>
         <button class="chip" type="button" data-shape="galaxy">银河</button>
@@ -136,12 +137,17 @@
       <div class="hint">STAGE 07 · 手势 / 形态 / 配色 / 自动适配画质</div>
     </footer>
 
-    <!-- 随机照片层（手势张开时弹出） -->
+    <!-- 随机照片层（OK 手势触发） -->
     <div class="photo-layer" id="photo-layer" hidden>
-      <figure class="photo-card" role="dialog" aria-modal="true" aria-label="随机照片">
-        <img id="photo-img" alt="随机照片" />
-        <button class="photo-close" id="photo-close" type="button" aria-label="关闭照片">×</button>
-      </figure>
+      <div class="photo-stars" id="photo-stars" aria-hidden="true"></div>
+      <div class="photo-stage">
+        <div class="photo-bubbles" id="photo-bubbles" aria-hidden="true"></div>
+        <figure class="photo-frame" role="dialog" aria-modal="true" aria-label="随机照片">
+          <span class="photo-frame__bow" aria-hidden="true">🎀</span>
+          <img id="photo-img" alt="随机照片" />
+          <button class="photo-close" id="photo-close" type="button" aria-label="关闭照片">×</button>
+        </figure>
+      </div>
       <p class="photo-hint">点击背景或按 ESC 关闭</p>
     </div>
 

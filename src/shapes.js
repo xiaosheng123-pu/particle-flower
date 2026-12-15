@@ -173,11 +173,82 @@ function buildFireworks(count, out) {
 }
 
 /**
+ * 圣诞树：分层锥形树冠（越靠下越宽）+ 树顶五角星 + 一小段树干。
+ * 用「层」的锯齿让轮廓有树枝的层次，不会像一个光滑圆锥。
+ */
+function buildTree(count, out) {
+  const baseY = -1.35;
+  const topY = 1.05;
+  const maxR = 1.24;
+  const tierCount = 5.3; // 树冠分几层（非整数让层缝不在同一高度）
+  const starY = topY + 0.32;
+
+  for (let i = 0; i < count; i += 1) {
+    const roll = Math.random();
+
+    // 5% 树顶星星：实心五角星（三角扇采样），比放射线更像星星
+    if (roll < 0.05) {
+      const outer = 0.3;
+      const inner = 0.115;
+      const verts = [];
+      for (let k = 0; k < 10; k += 1) {
+        const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+        const r = k % 2 === 0 ? outer : inner;
+        verts.push([Math.cos(ang) * r, Math.sin(ang) * r]);
+      }
+      const i0 = Math.floor(Math.random() * 10);
+      const v0 = verts[i0];
+      const v1 = verts[(i0 + 1) % 10];
+      let u = Math.random();
+      let v = Math.random();
+      if (u + v > 1) {
+        u = 1 - u;
+        v = 1 - v;
+      }
+      out[i * 3] = u * v0[0] + v * v1[0];
+      out[i * 3 + 1] = starY + (u * v0[1] + v * v1[1]);
+      out[i * 3 + 2] = (Math.random() - 0.5) * 0.05;
+      continue;
+    }
+
+    // 4% 树干
+    if (roll < 0.09) {
+      const a = Math.random() * TAU;
+      const r = Math.random() * 0.13;
+      out[i * 3] = Math.cos(a) * r;
+      out[i * 3 + 1] = baseY - 0.05 - Math.random() * 0.42;
+      out[i * 3 + 2] = Math.sin(a) * r;
+      continue;
+    }
+
+    // 树冠：高度上密下疏，半径随高度线性收窄，再叠加层状起伏
+    const t = Math.pow(Math.random(), 0.72); // 底部更多粒子
+    const y = baseY + t * (topY - baseY);
+    const ratio = t; // 0 底部，1 顶部
+
+    // 层：每一层底部略宽，像一圈圈树枝
+    const tierPos = ratio * tierCount;
+    const tierFrac = tierPos - Math.floor(tierPos);
+    const tierBoost = 0.72 + 0.28 * (1 - tierFrac);
+
+    const radius = maxR * (1 - ratio) * tierBoost;
+    const a = Math.random() * TAU;
+    // 85% 贴在树冠表面，其余向内填充，避免只有一层壳
+    const rr = radius * (Math.random() < 0.85 ? 1 : Math.pow(Math.random(), 0.5));
+
+    out[i * 3] = Math.cos(a) * rr;
+    out[i * 3 + 1] = y - 0.06 * (1 - ratio); // 枝条微微下垂
+    out[i * 3 + 2] = Math.sin(a) * rr * 0.86; // 略扁，正面看更像树
+  }
+}
+
+/**
  * 形态注册表。
  * flower 特殊：直接用花冠本身的顶点，不走生成器。
  */
 export const SHAPES = [
   { key: 'flower', label: '花朵', build: null },
+  { key: 'tree', label: '圣诞树', build: buildTree },
   { key: 'heart', label: '爱心', build: buildHeart },
   { key: 'planet', label: '星球', build: buildPlanet },
   { key: 'galaxy', label: '银河', build: buildGalaxy },

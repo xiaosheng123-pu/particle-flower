@@ -313,12 +313,14 @@ swatchButtons.forEach((btn) => {
   });
 });
 
-/* ------------------------- 照片彩蛋（手势张开） ------------------------- */
+/* ------------------------- 照片彩蛋（OK 手势触发） ------------------------- */
 
 const photoStage = new PhotoStage({
   layer: document.getElementById('photo-layer'),
   img: document.getElementById('photo-img'),
   closeBtn: document.getElementById('photo-close'),
+  stars: document.getElementById('photo-stars'),
+  bubbles: document.getElementById('photo-bubbles'),
   onNotice: (msg) => toast(msg, 6000),
 });
 
@@ -341,7 +343,7 @@ if (btnPhotos) {
     if (photoStage.count === 0) {
       toast('照片功能已开启，但 public/photos/ 里还没有图片', 6000);
     } else {
-      toast(`照片彩蛋已开启：张开手掌随机弹一张（共 ${photoStage.count} 张，按 P 可手动预览）`, 4500);
+      toast(`照片彩蛋已开启：对着镜头比个 OK 👌 就弹一张（共 ${photoStage.count} 张，按 P 可手动预览）`, 5000);
     }
   });
 }
@@ -542,14 +544,14 @@ function tick(now) {
     flower.setTarget({ open: null, scale: 1, rotZ: 0, spread: 0 });
   }
 
-  /* ---- 照片彩蛋：手掌「张开」的那一瞬间弹一张（每次张开只触发一次）---- */
+  /* ---- 照片彩蛋：比出 OK 手势的那一瞬间弹一张（每次 OK 只触发一次）---- */
   if (photoStage.enabled) {
-    const isOpen = g.present && g.openness > CONFIG.photos.openThreshold;
-    if (isOpen && photoArmed) {
+    const isOk = g.present && g.ok;
+    if (isOk && photoArmed) {
       photoArmed = false;
       photoStage.showRandom();
-    } else if (!isOpen && g.openness < CONFIG.photos.openThreshold - 0.15) {
-      photoArmed = true; // 手收回到一定程度后重新上膛
+    } else if (!isOk) {
+      photoArmed = true; // 手势解除后重新上膛
     }
   } else if (!photoArmed) {
     photoArmed = true;
