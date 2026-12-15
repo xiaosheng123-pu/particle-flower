@@ -824,6 +824,8 @@ body.photo-open .toast-stack {
   border-color: rgba(255, 255, 255, 0.22);
   overflow: hidden;
   cursor: pointer;
+  /* 抬高一点，避开右下角的 Netlify 徽标 */
+  bottom: calc(var(--pad) + 92px);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(255, 122, 184, 0.16);
   transition: width 0.26s ease, height 0.26s ease, border-radius 0.26s ease;
 }
