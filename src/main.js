@@ -15,6 +15,7 @@ import { GestureEngine } from './gestures.js';
 import { SHAPE_MAP } from './shapes.js';
 import { AmbientPad } from './audio.js';
 import { PhotoStage } from './photos.js';
+import { Snowfall } from './snow.js';
 import { detectTier, PerfGuard, PRESETS } from './performance.js';
 
 /* ------------------------------ DOM ------------------------------ */
@@ -110,6 +111,10 @@ const flower = new ParticleFlower(scene, {
   palette: CONFIG.palette,
 });
 flower.setPointScale(preset.pointScale);
+
+// 下雪层（只在圣诞树形态淡入，平时 visible=false，零开销）
+const snow = new Snowfall(scene);
+snow.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
 
 /* ------------------------ 鼠标 / 触控交互 ------------------------ */
 /**
@@ -428,6 +433,7 @@ const shapeButtons = shapeBar ? [...shapeBar.querySelectorAll('[data-shape]')] :
 function selectShape(key) {
   if (!SHAPE_MAP[key]) return;
   flower.setShape(key);
+  snow?.setActive(key === 'tree'); // 只有圣诞树才下雪
   if (statMode) statMode.textContent = SHAPE_MAP[key].label;
   shapeButtons.forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.shape === key);
@@ -454,6 +460,7 @@ function resize() {
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
   flower.setPixelRatio(dpr);
+  snow.setPixelRatio(dpr);
 }
 
 let resizeTimer = 0;
@@ -568,6 +575,7 @@ function tick(now) {
   }
 
   flower.update(dt, elapsed);
+  snow.update(dt, elapsed);
   renderer.render(scene, camera);
 
   frames += 1;
@@ -664,6 +672,7 @@ if (import.meta.hot) {
 window.__flower = flower;
 window.__handTracker = tracker;
 window.__photos = photoStage;
+window.__snow = snow;
 
 // 性能诊断：__perf.info() 打印设备档位 / 当前画质 / 帧率 / 绘制次数
 window.__perf = {

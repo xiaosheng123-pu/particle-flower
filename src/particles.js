@@ -57,6 +57,7 @@ const VERTEX_SHADER = /* glsl */ `
   attribute float aSize;
   attribute float aSeed;
   attribute float aPhase;
+  attribute float aTwinkle; // 1 = 彩灯/星星，参与更快的专属闪烁
 
   varying vec3  vColor;
   varying float vAlpha;
@@ -88,8 +89,14 @@ const VERTEX_SHADER = /* glsl */ `
     // ---- 闪烁 ----
     float twinkle = 0.70 + 0.30 * sin(uTime * 2.1 + aPhase * 3.7 + aSeed * 24.0);
 
-    // ---- 点尺寸：带透视衰减 ----
-    float pSize = uSize * aSize * uScale * uPixelRatio / max(-mvPosition.z, 0.001);
+    // 彩灯 / 星星：呼吸更快更深，像灯泡在忽明忽暗
+    float pulse = 0.52 + 0.48 * sin(uTime * 2.6 + aPhase * 6.2831 + aSeed * 11.0);
+    twinkle = mix(twinkle, pulse, aTwinkle);
+
+    // ---- 点尺寸：带透视衰减（彩灯会随呼吸一起放大缩小）----
+    float sizePulse = 1.0 + aTwinkle * 0.45 * (pulse - 0.5);
+    float pSize =
+      uSize * aSize * uScale * sizePulse * uPixelRatio / max(-mvPosition.z, 0.001);
     gl_PointSize = clamp(pSize, 0.8 * uPixelRatio, 40.0 * uPixelRatio);
 
     vColor = aColor;
@@ -456,6 +463,8 @@ export class ParticleFlower {
     geometry.setAttribute('aSize', new THREE.BufferAttribute(data.sizes, 1));
     geometry.setAttribute('aSeed', new THREE.BufferAttribute(data.seeds, 1));
     geometry.setAttribute('aPhase', new THREE.BufferAttribute(data.phases, 1));
+    this._twinkle = new Float32Array(this.count);
+    geometry.setAttribute('aTwinkle', new THREE.BufferAttribute(this._twinkle, 1));
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 14);
 
     if (this.points) {
@@ -515,18 +524,22 @@ export class ParticleFlower {
     if (!this.geometry || !this._baseColors) return;
     const colorAttr = this.geometry.attributes.aColor;
     const sizeAttr = this.geometry.attributes.aSize;
+    const twAttr = this.geometry.attributes.aTwinkle;
     if (!colorAttr || !sizeAttr) return;
 
     const colors = colorAttr.array;
     const sizes = sizeAttr.array;
+    const twinkle = twAttr ? twAttr.array : null;
     const entry = name === 'tree' ? this._shapeArray('tree') : null;
     const kinds = entry ? entry.kinds : null;
 
     if (!kinds) {
       colors.set(this._baseColors);
       sizes.set(this._baseSizes);
+      if (twinkle) twinkle.fill(0);
       colorAttr.needsUpdate = true;
       sizeAttr.needsUpdate = true;
+      if (twAttr) twAttr.needsUpdate = true;
       return;
     }
 
@@ -565,10 +578,12 @@ export class ParticleFlower {
       colors[i * 3 + 1] = Math.min(1.8, c.g * gain);
       colors[i * 3 + 2] = Math.min(1.8, c.b * gain);
       sizes[i] = this._baseSizes[i] * sizeMul;
+      if (twinkle) twinkle[i] = k === 1 || k === 2 ? 1 : 0;
     }
 
     colorAttr.needsUpdate = true;
     sizeAttr.needsUpdate = true;
+    if (twAttr) twAttr.needsUpdate = true;
   }
 
   _buildGlow() {
