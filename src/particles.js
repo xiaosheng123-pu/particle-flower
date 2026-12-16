@@ -729,6 +729,11 @@ export class ParticleFlower {
     this._build();
   }
 
+  /** 把外部的可视化对象（如树顶星芒）挂到花朵的旋转组里，跟随呼吸缩放 */
+  attach(object) {
+    if (object && this.spin) this.spin.add(object);
+  }
+
   /** 高分屏 / 性能降级时调整点精灵的像素比 */
   setPixelRatio(ratio) {
     this.pixelRatio = ratio;

@@ -118,5 +118,82 @@ export class AmbientPad {
       this.master = null;
       this.enabled = false;
     }
+    if (this.bellCtx) {
+      try {
+        this.bellCtx.close();
+      } catch {
+        /* 忽略 */
+      }
+      this.bellCtx = null;
+    }
+  }
+
+  /**
+   * 铃铛音效（一次性，和背景音乐的开关无关）。
+   * 用「基频 + 2.76 倍非谐波泛音」模拟金属铃铛的清脆感，
+   * 每个音都是快速衰减包络，几下叮咚就结束，不占 CPU。
+   */
+  chime(volume = 0.16) {
+    if (!this.supported) return false;
+
+    // 音效单独用一个 AudioContext，避免被背景音乐的音量推子影响
+    if (!this.bellCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      this.bellCtx = new Ctx();
+    }
+    const ctx = this.bellCtx;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = volume;
+    out.connect(ctx.destination);
+
+    // 一个上行的小三度 + 五度，像门铃 / 铃铛串
+    const notes = [
+      { f: 1568.0, t: 0.0 }, // G6
+      { f: 2093.0, t: 0.11 }, // C7
+      { f: 2637.0, t: 0.22 }, // E7
+    ];
+
+    for (const n of notes) {
+      // 基频
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = n.f;
+      const g1 = ctx.createGain();
+      const t0 = now + n.t;
+      g1.gain.setValueAtTime(0.0001, t0);
+      g1.gain.exponentialRampToValueAtTime(0.9, t0 + 0.008);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.5);
+      osc.connect(g1);
+      g1.connect(out);
+      osc.start(t0);
+      osc.stop(t0 + 1.6);
+
+      // 非谐波泛音：铃铛的金属味
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.value = n.f * 2.76;
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(0.0001, t0);
+      g2.gain.exponentialRampToValueAtTime(0.35, t0 + 0.006);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.75);
+      osc2.connect(g2);
+      g2.connect(out);
+      osc2.start(t0);
+      osc2.stop(t0 + 0.9);
+    }
+
+    // 收尾：把临时增益节点在播放完后释放
+    window.setTimeout(() => {
+      try {
+        out.disconnect();
+      } catch {
+        /* 忽略 */
+      }
+    }, 2600);
+
+    return true;
   }
 }

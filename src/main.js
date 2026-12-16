@@ -16,6 +16,7 @@ import { SHAPE_MAP } from './shapes.js';
 import { AmbientPad } from './audio.js';
 import { PhotoStage } from './photos.js';
 import { Snowfall } from './snow.js';
+import { StarFlare } from './starflare.js';
 import { detectTier, PerfGuard, PRESETS } from './performance.js';
 
 /* ------------------------------ DOM ------------------------------ */
@@ -115,6 +116,10 @@ flower.setPointScale(preset.pointScale);
 // 下雪层（只在圣诞树形态淡入，平时 visible=false，零开销）
 const snow = new Snowfall(scene);
 snow.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+
+// 树顶星芒（同样只在圣诞树形态出现）
+const starFlare = new StarFlare();
+flower.attach(starFlare.sprite);
 
 /* ------------------------ 鼠标 / 触控交互 ------------------------ */
 /**
@@ -432,8 +437,12 @@ const shapeButtons = shapeBar ? [...shapeBar.querySelectorAll('[data-shape]')] :
 
 function selectShape(key) {
   if (!SHAPE_MAP[key]) return;
+  const isTree = key === 'tree';
+  const changed = flower.shapeName !== key;
   flower.setShape(key);
-  snow?.setActive(key === 'tree'); // 只有圣诞树才下雪
+  snow?.setActive(isTree); // 只有圣诞树才下雪
+  starFlare?.setActive(isTree); // 只有圣诞树才有树顶星芒
+  if (isTree && changed) pad?.chime(); // 切到圣诞树时来一声铃铛
   if (statMode) statMode.textContent = SHAPE_MAP[key].label;
   shapeButtons.forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.shape === key);
@@ -576,6 +585,7 @@ function tick(now) {
 
   flower.update(dt, elapsed);
   snow.update(dt, elapsed);
+  starFlare.update(dt, elapsed);
   renderer.render(scene, camera);
 
   frames += 1;
@@ -673,6 +683,8 @@ window.__flower = flower;
 window.__handTracker = tracker;
 window.__photos = photoStage;
 window.__snow = snow;
+window.__starFlare = starFlare;
+window.__pad = pad;
 
 // 性能诊断：__perf.info() 打印设备档位 / 当前画质 / 帧率 / 绘制次数
 window.__perf = {
