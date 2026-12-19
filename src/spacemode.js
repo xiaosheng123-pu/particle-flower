@@ -33,6 +33,7 @@ const FRAGMENT = /* glsl */ `
   uniform float uScene;   // 0=行星 1=星云 2=地球（可跨整数滑到 3）
   uniform float uZoom;    // 行星 / 地球的缩放
   uniform float uSpin;    // 星球自转角
+  uniform float uBoom;    // 爆炸进度 0..1
 
   /* ---------------- 噪声 ---------------- */
   float hash21(vec2 p) {
@@ -75,6 +76,45 @@ const FRAGMENT = /* glsl */ `
   }
 
   /* ---------------- 行星 ---------------- */
+  /* ---------------- 爆炸：把球面切成碎片，沿径向炸开 ---------------- */
+  /**
+   * 返回「采样点」和「是否落在碎片内」。
+   * 用网格切块，每块按自己的随机量沿径向飞出，块与块之间留缝，
+   * 于是看起来像星球碎了而不是简单放大。
+   */
+  vec2 shatter(vec2 p, float R, float boom, out float cover, out float fade) {
+    cover = 1.0;
+    fade = 1.0;
+    if (boom <= 0.002) return p;
+
+    float cell = R * 0.17;
+    vec2 g = p / cell;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+
+    float h1 = hash21(id);
+    float h2 = hash21(id + 17.0);
+    float h3 = hash21(id + 43.0);
+
+    // 碎片之间的缝：越炸越松，每块缝宽不同，避免整齐的网格感
+    float half_ = 0.5 - (0.08 + 0.22 * h3) * boom;
+    cover = (abs(f.x) < half_ && abs(f.y) < half_) ? 1.0 : 0.0;
+
+    // 越靠外越淡：碎片飞到边缘就消失，不会糊满整屏
+    fade = 1.0 - smoothstep(R * 1.25, R * 2.9, length(p));
+
+    vec2 dir = normalize(p + vec2(1e-5));
+    float dist = boom * (0.05 + h1 * 0.55) * R * 1.5;
+    vec2 drift = vec2(cos(h2 * 6.2831), sin(h2 * 6.2831)) * boom * R * 0.22;
+    // 再让碎片各自微微旋转
+    float ang = (h3 - 0.5) * boom * 1.6;
+    vec2 local = f * cell;
+    vec2 rot = vec2(local.x * cos(ang) - local.y * sin(ang),
+                    local.x * sin(ang) + local.y * cos(ang));
+
+    return p - dir * dist - drift + rot;
+  }
+
   vec3 planetScene(vec2 uv, float t) {
     vec3 col = vec3(0.006, 0.008, 0.020);
 
@@ -91,8 +131,17 @@ const FRAGMENT = /* glsl */ `
     float R = 0.19 * uZoom;
     float r = length(p);
 
+    // 爆炸时把球面切成碎片采样
+    float cover;
+    float fade;
+    vec2 sp = shatter(p, R, uBoom, cover, fade);
+    float sr = length(sp);
+
     // 外层辉光
-    col += vec3(1.0, 0.52, 0.26) * exp(-abs(r - R) * 34.0) * 0.22;
+    col += vec3(1.0, 0.52, 0.26) * exp(-abs(r - R) * 34.0) * 0.22 * (1.0 - uBoom);
+
+    // 冲击波：一圈向外扩张的光环
+    col += vec3(1.0, 0.78, 0.5) * exp(-abs(r - R * (1.0 + uBoom * 3.2)) * 26.0) * uBoom * 1.4;
 
     // 行星环：以行星半径为单位的椭圆，压扁 0.34
     vec2 q = vec2(p.x, p.y / 0.34);
@@ -102,19 +151,19 @@ const FRAGMENT = /* glsl */ `
     float bands = 0.55 + 0.45 * (0.5 + 0.5 * sin(rr * 6.2 + 1.0));
     bands *= 0.78 + 0.22 * (0.5 + 0.5 * sin(rr * 15.0 + 2.0));
     float gap = 1.0 - 0.85 * smoothstep(0.0, 0.05, abs(rr - 1.86)); // 卡西尼缝
-    float ringA = ringMask * bands * gap * 1.35;
+    float ringA = ringMask * bands * gap * 1.35 * (1.0 - uBoom * 0.7);
     vec3 ringCol = vec3(0.95, 0.86, 0.72);
 
-    bool inDisc = r < R;
+    bool inDisc = sr < R && cover > 0.5;
     bool front = p.y > 0.0;
 
     // 环的背面
-    if (!front && !inDisc) col += ringCol * ringA;
+    if (!front && r > R) col += ringCol * ringA;
 
     // 行星本体
     if (inDisc) {
-      float z = sqrt(max(0.0, 1.0 - (r / R) * (r / R)));
-      vec3 n = vec3(p / R, z);
+      float z = sqrt(max(0.0, 1.0 - (sr / R) * (sr / R)));
+      vec3 n = vec3(sp / R, z);
 
       float lat = n.y;
       float turb = fbm(vec2(n.x * 2.2, lat * 6.0) + vec2(t * 0.02, 0.0));
@@ -131,6 +180,8 @@ const FRAGMENT = /* glsl */ `
       c += vec3(1.0, 0.95, 0.86) * spec * 0.14;
       c += vec3(1.0, 0.55, 0.28) * pow(1.0 - z, 3.6) * 0.60;
 
+      // 爆炸时碎片整体提亮一点，像被炸开的岩浆
+      c *= (1.0 + uBoom * 0.55) * fade;
       col = c;
     }
 
@@ -193,12 +244,21 @@ const FRAGMENT = /* glsl */ `
     float R = 0.30 * uZoom;
     float r = length(p);
 
-    // 大气外辉光
-    col += vec3(0.34, 0.60, 1.0) * exp(-abs(r - R) * 24.0) * 0.65;
+    // 爆炸：球面切碎片
+    float cover;
+    float fade;
+    vec2 sp = shatter(p, R, uBoom, cover, fade);
+    float sr = length(sp);
 
-    if (r < R) {
-      float z = sqrt(max(0.0, 1.0 - (r / R) * (r / R)));
-      vec3 n = vec3(p / R, z);
+    // 大气外辉光
+    col += vec3(0.34, 0.60, 1.0) * exp(-abs(r - R) * 24.0) * 0.65 * (1.0 - uBoom * 0.8);
+
+    // 爆炸冲击波（偏蓝，因为地球大气是蓝色）
+    col += vec3(0.55, 0.78, 1.0) * exp(-abs(r - R * (1.0 + uBoom * 3.0)) * 24.0) * uBoom * 1.6;
+
+    if (sr < R && cover > 0.5) {
+      float z = sqrt(max(0.0, 1.0 - (sr / R) * (sr / R)));
+      vec3 n = vec3(sp / R, z);
 
       // 球面坐标（经度跟着 uSpin 转）
       float lon = atan(n.x, n.z) + uSpin;
@@ -237,6 +297,9 @@ const FRAGMENT = /* glsl */ `
 
       // 边缘大气
       surface += vec3(0.36, 0.63, 1.0) * pow(1.0 - z, 3.0) * 0.75;
+
+      // 爆炸时整体提亮，像被撕开的星球
+      surface *= (1.0 + uBoom * 0.45) * fade;
 
       col = surface;
     }
@@ -291,6 +354,7 @@ export class SpaceMode {
         uScene: { value: 0 },
         uZoom: { value: 1 },
         uSpin: { value: 0 },
+        uBoom: { value: 0 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -318,6 +382,10 @@ export class SpaceMode {
     this._zoom = 1;
     this._zoomTarget = 1;
     this._spin = 0;
+
+    // 爆炸动画：-1 = 未触发，>=0 表示计时中
+    this._boom = 0;
+    this._boomT = -1;
 
     this._pointer = new THREE.Vector2(0, 0);
     this._pointerSmooth = new THREE.Vector2(0, 0);
@@ -364,6 +432,17 @@ export class SpaceMode {
     this._spin += radians;
   }
 
+  /** 触发爆炸：炸开 → 停一下 → 重新聚合 */
+  triggerBoom() {
+    if (!this.active) return false;
+    this._boomT = 0;
+    return true;
+  }
+
+  get boomProgress() {
+    return this._boom;
+  }
+
   /** 指针归一化坐标（-1..1），用于视差 */
   setPointer(x, y) {
     this._pointer.set(x, y);
@@ -403,6 +482,20 @@ export class SpaceMode {
     // 缩放平滑
     this._zoom += (this._zoomTarget - this._zoom) * (1 - Math.exp(-dt * 5.0));
 
+    // 爆炸曲线：0.14s 炸开 → 保持 1s → 1.7s 重新聚合
+    if (this._boomT >= 0) {
+      this._boomT += dt;
+      const T = this._boomT;
+      if (T < 0.14) this._boom = T / 0.14;
+      else if (T < 1.15) this._boom = 1;
+      else this._boom = Math.max(0, 1 - (T - 1.15) / 1.7);
+      if (T > 2.9) {
+        this._boomT = -1;
+        this._boom = 0;
+      }
+    }
+
+    this.material.uniforms.uBoom.value = this._boom;
     this.material.uniforms.uScene.value = this._sceneMix;
     this.material.uniforms.uZoom.value = this._zoom;
     this.material.uniforms.uSpin.value = this._spin;

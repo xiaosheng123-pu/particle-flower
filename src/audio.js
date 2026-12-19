@@ -196,4 +196,70 @@ export class AmbientPad {
 
     return true;
   }
+
+  /**
+   * 爆炸音效：低频下坠的正弦波 + 一段带通噪声，短促但有冲击力。
+   * 和铃铛一样独立于背景音乐，纯合成。
+   */
+  boom(volume = 0.22) {
+    if (!this.supported) return false;
+
+    if (!this.bellCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      this.bellCtx = new Ctx();
+    }
+    const ctx = this.bellCtx;
+    if (ctx.state === 'suspended') ctx.resume();
+
+    const now = ctx.currentTime;
+    const out = ctx.createGain();
+    out.gain.value = volume;
+    out.connect(ctx.destination);
+
+    // 低频冲击：200Hz 快速下坠到 35Hz
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(200, now);
+    sub.frequency.exponentialRampToValueAtTime(35, now + 0.55);
+    const subGain = ctx.createGain();
+    subGain.gain.setValueAtTime(0.0001, now);
+    subGain.gain.exponentialRampToValueAtTime(1.0, now + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+    sub.connect(subGain);
+    subGain.connect(out);
+    sub.start(now);
+    sub.stop(now + 0.8);
+
+    // 噪声爆裂：短促的“沙”声，带通滤波后迅速衰减
+    const dur = 0.5;
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) {
+      const t = i / data.length;
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 2.4);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(900, now);
+    bp.frequency.exponentialRampToValueAtTime(180, now + dur);
+    bp.Q.value = 0.8;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.value = 0.55;
+    noise.connect(bp);
+    bp.connect(noiseGain);
+    noiseGain.connect(out);
+    noise.start(now);
+
+    window.setTimeout(() => {
+      try {
+        out.disconnect();
+      } catch {
+        /* 忽略 */
+      }
+    }, 1600);
+
+    return true;
+  }
 }

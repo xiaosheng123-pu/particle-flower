@@ -410,12 +410,28 @@ function setSpaceMode(on) {
   if (statMode) {
     statMode.textContent = on ? '星空' : SHAPE_MAP[flower.shapeName]?.label || '花朵';
   }
-  if (on) pad?.chime(0.1);
+  if (on) {
+    pad?.chime(0.1);
+    spaceBoomArmed = true;
+    toast('星空模式：张开手掌炸开星球 · 空格换场景 · 滚轮缩放', 5000);
+  }
 }
 
 if (btnMode) {
   btnMode.addEventListener('click', () => setSpaceMode(!spaceMode.active));
 }
+
+// 星空模式下点击画面也能炸一次（没有摄像头时方便试）
+window.addEventListener('click', (e) => {
+  if (!spaceMode.active) return;
+  if (e.target.closest('.dock, .hud, .cam-panel, button')) return;
+  const now = performance.now();
+  if (now - lastBoomAt < 900) return;
+  if (spaceMode.triggerBoom()) {
+    lastBoomAt = now;
+    pad?.boom();
+  }
+});
 
 // 背景音乐（默认关闭；纯 Web Audio 合成，不加载音频文件）
 const pad = new AmbientPad();
@@ -536,6 +552,8 @@ const maxDelta = CONFIG.render.maxDelta;
 
 let prevStep = 0;
 let photoArmed = true; // 手掌张开「上膛」状态：张开一次只弹一张
+let spaceBoomArmed = true; // 星空模式下：张开手掌炸星球，一次一张开
+let lastBoomAt = -1e9;
 
 const guard = new PerfGuard({
   onStep(step, fps) {
@@ -604,6 +622,18 @@ function tick(now) {
       spaceMode.spinBy(g.x * dt * 0.9);
       spaceMode.setPointer(g.x * 0.7, g.y * 0.7);
       if (g.two) spaceMode.setZoomTarget(1 / Math.max(0.35, g.scale));
+
+      // 张开手掌 → 炸开星球（每次张开只炸一次，2.4 秒内不重复）
+      const wideOpen = g.openness > 0.62;
+      if (wideOpen && spaceBoomArmed) {
+        spaceBoomArmed = false;
+        if (now - lastBoomAt > 2400 && spaceMode.triggerBoom()) {
+          lastBoomAt = now;
+          pad?.boom();
+        }
+      } else if (!wideOpen && g.openness < 0.42) {
+        spaceBoomArmed = true;
+      }
     }
   }
 
