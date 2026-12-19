@@ -237,6 +237,16 @@ body.is-dragging #app canvas {
   letter-spacing: 0.22em;
   color: var(--ink-faint);
   text-align: right;
+  transition: opacity 0.3s ease;
+}
+
+/* 星空模式：形态胶囊没有意义，收起来；模式提示淡出 */
+body.space-mode .shape-bar {
+  display: none;
+}
+
+body.space-mode .hint {
+  opacity: 0;
 }
 
 /* ------------------------------ 加载层 ------------------------------ */

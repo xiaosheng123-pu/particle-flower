@@ -17,6 +17,7 @@ import { AmbientPad } from './audio.js';
 import { PhotoStage } from './photos.js';
 import { Snowfall } from './snow.js';
 import { StarFlare } from './starflare.js';
+import { SpaceMode } from './spacemode.js';
 import { detectTier, PerfGuard, PRESETS } from './performance.js';
 
 /* ------------------------------ DOM ------------------------------ */
@@ -121,6 +122,11 @@ snow.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
 const starFlare = new StarFlare();
 flower.attach(starFlare.sprite);
 
+// 星空模式：全屏着色器，实时渲染行星 / 星系，和粒子模式互相切换
+const spaceMode = new SpaceMode(renderer);
+spaceMode.setSize(window.innerWidth, Math.max(window.innerHeight, 1));
+renderer.autoClear = false;
+
 /* ------------------------ 鼠标 / 触控交互 ------------------------ */
 /**
  * 输入层只负责写“目标值”，平滑交给 ParticleFlower 内部的指数阻尼。
@@ -138,6 +144,9 @@ function followPointer(clientX, clientY) {
 }
 
 window.addEventListener('pointermove', (e) => {
+  // 星空模式：指针只做视差，不再驱动粒子
+  spaceMode.setPointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+  if (spaceMode.active) return;
   if (gestureActive) return; // 手势接管时，鼠标不再抢控制权
   if (pointer.dragging) {
     input.rotY += (e.clientX - pointer.lastX) * interactive.dragRotate;
@@ -374,7 +383,34 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'p' || e.key === 'P') {
     if (photoStage.enabled) photoStage.showRandom();
   }
+  // 星空模式下按空格切换场景（行星 / 星系）
+  if ((e.key === ' ' || e.code === 'Space') && spaceMode.active) {
+    e.preventDefault();
+    spaceMode.nextScene();
+  }
 });
+
+/* --------------------------- 模式切换 --------------------------- */
+
+const btnMode = document.getElementById('btn-mode');
+
+function setSpaceMode(on) {
+  spaceMode.setActive(on);
+  document.body.classList.toggle('space-mode', on);
+  if (btnMode) {
+    btnMode.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const text = btnMode.querySelector('.tool__text');
+    if (text) text.textContent = on ? '粒子' : '星空';
+  }
+  if (statMode) {
+    statMode.textContent = on ? '星空' : SHAPE_MAP[flower.shapeName]?.label || '花朵';
+  }
+  if (on) pad?.chime(0.1);
+}
+
+if (btnMode) {
+  btnMode.addEventListener('click', () => setSpaceMode(!spaceMode.active));
+}
 
 // 背景音乐（默认关闭；纯 Web Audio 合成，不加载音频文件）
 const pad = new AmbientPad();
@@ -470,6 +506,7 @@ function resize() {
   renderer.setSize(w, h);
   flower.setPixelRatio(dpr);
   snow.setPixelRatio(dpr);
+  spaceMode.setSize(w * dpr, h * dpr);
 }
 
 let resizeTimer = 0;
@@ -586,7 +623,12 @@ function tick(now) {
   flower.update(dt, elapsed);
   snow.update(dt, elapsed);
   starFlare.update(dt, elapsed);
-  renderer.render(scene, camera);
+  spaceMode.update(dt, elapsed);
+
+  // 星空模式完全盖住画面后就不再画粒子，省一次全屏绘制
+  renderer.clear();
+  if (spaceMode.fade < 0.98) renderer.render(scene, camera);
+  if (spaceMode.fade > 0.01) spaceMode.render();
 
   frames += 1;
   fpsClock += raw;
@@ -685,6 +727,7 @@ window.__photos = photoStage;
 window.__snow = snow;
 window.__starFlare = starFlare;
 window.__pad = pad;
+window.__spaceMode = spaceMode;
 
 // 性能诊断：__perf.info() 打印设备档位 / 当前画质 / 帧率 / 绘制次数
 window.__perf = {
