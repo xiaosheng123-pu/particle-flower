@@ -179,6 +179,11 @@ window.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    // 星空模式：滚轮缩放星球
+    if (spaceMode.active) {
+      spaceMode.addZoom(-e.deltaY * 0.0012);
+      return;
+    }
     if (gestureActive) return;
     const next = input.spread + e.deltaY * interactive.wheelSpread;
     input.spread = Math.max(0, Math.min(interactive.maxSpread, next));
@@ -591,6 +596,17 @@ function tick(now) {
 
   /* ---- 手势：每帧把最新关键点翻译成目标值 ---- */
   const g = gestures.update(tracker.hands, dt, now);
+
+  /* ---- 星空模式：手势负责自转 / 缩放 / 视差 ---- */
+  if (spaceMode.active) {
+    spaceMode.spinBy(dt * 0.05); // 基础自转，让星球一直慢慢转
+    if (g.present) {
+      spaceMode.spinBy(g.x * dt * 0.9);
+      spaceMode.setPointer(g.x * 0.7, g.y * 0.7);
+      if (g.two) spaceMode.setZoomTarget(1 / Math.max(0.35, g.scale));
+    }
+  }
+
   if (g.present) {
     gestureActive = true;
     flower.setTarget({

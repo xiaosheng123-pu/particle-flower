@@ -71,6 +71,7 @@ export class GestureEngine {
       scale: 1,
       label: 'NONE',
       ok: false,
+      two: false,
     };
   }
 
@@ -232,6 +233,7 @@ export class GestureEngine {
     o.rotZ = s.rotZ;
     o.scale = s.scale;
     o.ok = s.ok;
+    o.two = this._twoHands;
     o.label = this.label();
     return o;
   }

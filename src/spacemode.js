@@ -30,7 +30,9 @@ const FRAGMENT = /* glsl */ `
   uniform float uTime;
   uniform vec2  uOffset;
   uniform float uFade;
-  uniform float uScene;   // 0 = 行星，1 = 星系
+  uniform float uScene;   // 0=行星 1=星云 2=地球（可跨整数滑到 3）
+  uniform float uZoom;    // 行星 / 地球的缩放
+  uniform float uSpin;    // 星球自转角
 
   /* ---------------- 噪声 ---------------- */
   float hash21(vec2 p) {
@@ -86,7 +88,7 @@ const FRAGMENT = /* glsl */ `
     col += vec3(0.82, 0.88, 1.0) * starLayer(uv + 3.7, 105.0, 0.03) * 0.55;
 
     vec2 p = uv - vec2(0.04, 0.02);
-    float R = 0.19;
+    float R = 0.19 * uZoom;
     float r = length(p);
 
     // 外层辉光
@@ -177,16 +179,91 @@ const FRAGMENT = /* glsl */ `
     return col;
   }
 
+  /* ---------------- 地球 ---------------- */
+  vec3 earthScene(vec2 uv, float t) {
+    vec3 col = vec3(0.004, 0.006, 0.014);
+
+    // 背景星 + 一点冷色星云
+    col += vec3(1.0) * starLayer(uv, 58.0, 0.05) * 0.9;
+    col += vec3(0.85, 0.9, 1.0) * starLayer(uv + 2.0, 112.0, 0.028) * 0.5;
+    float neb = fbm(uv * 1.9 + 5.0);
+    col += vec3(0.05, 0.08, 0.16) * pow(neb, 2.4) * 1.3;
+
+    vec2 p = uv;
+    float R = 0.30 * uZoom;
+    float r = length(p);
+
+    // 大气外辉光
+    col += vec3(0.34, 0.60, 1.0) * exp(-abs(r - R) * 24.0) * 0.65;
+
+    if (r < R) {
+      float z = sqrt(max(0.0, 1.0 - (r / R) * (r / R)));
+      vec3 n = vec3(p / R, z);
+
+      // 球面坐标（经度跟着 uSpin 转）
+      float lon = atan(n.x, n.z) + uSpin;
+      float lat = asin(clamp(n.y, -1.0, 1.0));
+      vec2 sph = vec2(lon, lat);
+
+      // 大陆
+      float landN = fbm(sph * vec2(1.7, 2.3) + 3.0);
+      float land = smoothstep(0.50, 0.56, landN);
+
+      // 海洋（深浅）+ 陆地（绿 / 土黄）
+      float ocean = fbm(sph * vec2(2.6, 3.2) + 8.0);
+      vec3 sea = mix(vec3(0.02, 0.08, 0.22), vec3(0.05, 0.20, 0.42), ocean);
+      float groundN = fbm(sph * 5.5 + 1.0);
+      vec3 ground = mix(vec3(0.14, 0.28, 0.11), vec3(0.46, 0.40, 0.22), groundN);
+      vec3 surface = mix(sea, ground, land);
+
+      // 云层（慢慢飘）
+      float cloudN = fbm(sph * vec2(2.9, 3.7) + vec2(t * 0.018, 0.0) + 21.0);
+      float cloud = smoothstep(0.54, 0.70, cloudN);
+      surface = mix(surface, vec3(0.93, 0.95, 0.99), cloud * 0.88);
+
+      // 光照
+      vec3 L = normalize(vec3(-0.52, 0.34, 0.78));
+      float diff = max(dot(n, L), 0.0);
+      float night = smoothstep(0.12, -0.12, dot(n, L));
+      surface *= 0.04 + 1.30 * pow(diff, 0.88);
+
+      // 海面高光
+      float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 46.0);
+      surface += vec3(0.78, 0.88, 1.0) * spec * (1.0 - land) * (1.0 - cloud) * 0.75;
+
+      // 夜面城市灯光
+      float lights = step(0.74, fbm(sph * 15.0 + 4.0)) * land * night;
+      surface += vec3(1.0, 0.84, 0.52) * lights * 0.9;
+
+      // 边缘大气
+      surface += vec3(0.36, 0.63, 1.0) * pow(1.0 - z, 3.0) * 0.75;
+
+      col = surface;
+    }
+
+    // 一圈很细的大气弧
+    col += vec3(0.42, 0.66, 1.0) * smoothstep(0.018, 0.0, abs(r - R * 1.03)) * 0.28;
+
+    return col;
+  }
+
   void main() {
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
     uv += uOffset;
 
-    vec3 planet = planetScene(uv, uTime);
-    vec3 nebula = nebulaScene(uv, uTime);
-    vec3 col = mix(planet, nebula, uScene);
+    float s = uScene;
+    vec3 col;
+    if (s < 1.0) {
+      col = mix(planetScene(uv, uTime), nebulaScene(uv, uTime), s);
+    } else if (s < 2.0) {
+      col = mix(nebulaScene(uv, uTime), earthScene(uv, uTime), s - 1.0);
+    } else {
+      col = mix(earthScene(uv, uTime), planetScene(uv, uTime), s - 2.0);
+    }
 
-    // 场景切换时压暗一下，避免行星和星云叠在一起糊成一团
-    col *= 1.0 - 0.42 * sin(3.14159 * clamp(uScene, 0.0, 1.0));
+    // 场景切换时压暗一下，避免两个场景叠在一起糊成一团
+    float f = fract(clamp(s, 0.0, 3.0));
+    col *= 1.0 - 0.42 * sin(3.14159 * f);
 
     // 简易色调映射 + 轻微暗角
     col = min(col, vec3(2.2));
@@ -212,6 +289,8 @@ export class SpaceMode {
         uOffset: { value: new THREE.Vector2(0, 0) },
         uFade: { value: 0 },
         uScene: { value: 0 },
+        uZoom: { value: 1 },
+        uSpin: { value: 0 },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -228,12 +307,17 @@ export class SpaceMode {
     this.fade = 0;
     this._fadeTarget = 0;
 
-    // 场景自动轮换
-    this.sceneIndex = 0; // 0 行星 1 星系
-    this._sceneMix = 0;
-    this._sceneTarget = 0;
+    // 场景轮换：0 行星 → 1 星云 → 2 地球 → 回到行星
+    this.sceneIndex = 0;
+    this._sceneMix = 0; // 连续值，0..3
+    this._sceneTarget = 0; // 单调递增，切换时 +1
     this._sceneTimer = 0;
     this._manualHold = 0;
+
+    // 缩放 / 自转
+    this._zoom = 1;
+    this._zoomTarget = 1;
+    this._spin = 0;
 
     this._pointer = new THREE.Vector2(0, 0);
     this._pointerSmooth = new THREE.Vector2(0, 0);
@@ -257,13 +341,27 @@ export class SpaceMode {
     return this.active;
   }
 
-  /** 手动切换行星 / 星系（空格键或点击） */
+  /** 切换下一个场景（行星 → 星云 → 地球） */
   nextScene() {
     if (!this.active) return;
-    this.sceneIndex = this.sceneIndex === 0 ? 1 : 0;
-    this._sceneTarget = this.sceneIndex;
+    this._sceneTarget += 1;
+    this.sceneIndex = Math.round(this._sceneTarget) % 3;
     this._sceneTimer = 0;
-    this._manualHold = 12; // 手动切换后 12 秒内不要自动切
+    this._manualHold = 14; // 手动切换后 14 秒内不要自动切
+  }
+
+  /** 滚轮 / 手势缩放 */
+  addZoom(delta) {
+    this._zoomTarget = Math.min(2.4, Math.max(0.6, this._zoomTarget + delta));
+  }
+
+  setZoomTarget(z) {
+    this._zoomTarget = Math.min(2.4, Math.max(0.6, z));
+  }
+
+  /** 星球自转（经度偏移） */
+  spinBy(radians) {
+    this._spin += radians;
   }
 
   /** 指针归一化坐标（-1..1），用于视差 */
@@ -287,14 +385,27 @@ export class SpaceMode {
 
     // 自动轮换场景
     this._sceneTimer += dt;
-    if (this._manualHold > 0) this._manualHold -= dt;
-    else if (this._sceneTimer > 14 && this._sceneTarget === this.sceneIndex) {
-      this.sceneIndex = this.sceneIndex === 0 ? 1 : 0;
-      this._sceneTarget = this.sceneIndex;
+    if (this._manualHold > 0) {
+      this._manualHold -= dt;
+    } else if (this._sceneTimer > 16) {
+      this._sceneTarget += 1;
+      this.sceneIndex = Math.round(this._sceneTarget) % 3;
       this._sceneTimer = 0;
     }
+
     this._sceneMix += (this._sceneTarget - this._sceneMix) * (1 - Math.exp(-dt * 1.1));
+    // 走到一整圈就回绕，避免浮点精度越跑越差
+    if (this._sceneMix > 2.999 && this._sceneTarget > 2.999) {
+      this._sceneMix -= 3;
+      this._sceneTarget -= 3;
+    }
+
+    // 缩放平滑
+    this._zoom += (this._zoomTarget - this._zoom) * (1 - Math.exp(-dt * 5.0));
+
     this.material.uniforms.uScene.value = this._sceneMix;
+    this.material.uniforms.uZoom.value = this._zoom;
+    this.material.uniforms.uSpin.value = this._spin;
     this.material.uniforms.uTime.value = elapsed;
   }
 
